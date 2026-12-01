@@ -31,6 +31,11 @@ type Config struct {
 		Enabled bool   `yaml:"enabled"`
 		Port    uint16 `yaml:"port"`
 	} `yaml:"traps"`
+	Scans struct {
+		Enabled     bool          `yaml:"enabled"`
+		Concurrency int           `yaml:"concurrency"`
+		Timeout     time.Duration `yaml:"timeout"`
+	} `yaml:"scans"`
 }
 
 func New() *Config {
@@ -45,6 +50,9 @@ func New() *Config {
 	c.ConfigBackup.Timeout = 30 * time.Second
 	c.Traps.Enabled = true
 	c.Traps.Port = 162
+	c.Scans.Enabled = true
+	c.Scans.Concurrency = 64
+	c.Scans.Timeout = 2 * time.Second
 
 	return c
 }
@@ -132,6 +140,14 @@ func (c *Config) validate() error {
 
 	if c.Traps.Enabled && c.Traps.Port < 1 {
 		return errors.New("traps.port must be at least 1")
+	}
+
+	if c.Scans.Concurrency < 1 {
+		return errors.New("scans.concurrency must be at least 1")
+	}
+
+	if c.Scans.Timeout <= 0 {
+		return errors.New("scans.timeout must be greater than 0")
 	}
 
 	return nil

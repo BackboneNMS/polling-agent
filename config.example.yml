@@ -14,3 +14,7 @@ config_backup:
 traps:
   enabled: true
   port: 162
+scans:
+  enabled: true
+  concurrency: 64
+  timeout: 2s

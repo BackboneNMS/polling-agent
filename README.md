@@ -1,6 +1,6 @@
 # Backbone Polling Agent
 
-The open source polling agent for [Backbone NMS](https://backbonenms.net). Deploy it anywhere inside your management network and it will monitor every device you add to the Backbone dashboard over ICMP and SNMP, and back up their configurations over SSH or Telnet, and it receives the SNMP traps they send. It needs no database and nothing has to reach it from the internet, and it reports to the Backbone polling servers rather than the dashboard, so monitoring keeps working while the dashboard is offline.
+The open source polling agent for [Backbone NMS](https://backbonenms.net). Deploy it anywhere inside your management network and it will monitor every device you add to the Backbone dashboard over ICMP and SNMP, and back up their configurations over SSH or Telnet, and it receives the SNMP traps they send. It can also scan the subnets you choose for SNMP devices for the dashboard to add. It needs no database and nothing has to reach it from the internet, and it reports to the Backbone polling servers rather than the dashboard, so monitoring keeps working while the dashboard is offline.
 
 ## How it works
 
@@ -11,6 +11,7 @@ The open source polling agent for [Backbone NMS](https://backbonenms.net). Deplo
 3. Results are pushed back to the polling server in batches (`POST /api/poller/results`), several at a time and gzip compressed when the server supports it. Uploads run alongside polling, so a slow upload does not hold up polling.
 4. Devices whose configuration is due to be backed up come with a `configBackup` in the device list. The poller backs them up in the background, up to `config_backup.concurrency` at a time, by logging in over SSH or Telnet and running the platform's commands (see [Config backups](#config-backups)), and submits each configuration on its own (`POST /api/poller/configs`).
 5. Devices can send SNMP traps to the poller on UDP port 162. Each trap is matched to a device by the address it came from and forwarded to the polling server (`POST /api/poller/traps`), which applies what it reports without waiting for the next poll (see [Traps](#traps)).
+6. Subnet scans set up on the dashboard's **Autodiscovery** page come with the device list when they are due. The poller runs them in the background, one at a time, asking every address in the scan's subnets for its system details with the organization's shared SNMP credentials, and reports the devices that answer (`POST /api/poller/scans`) for the dashboard to add (see [Autodiscovery](#autodiscovery)).
 
 At startup and every 6 hours, the poller asks the polling server for the latest poller release (`GET /api/poller/latest-version`, found from this repository's release tags) and logs a warning while it is older, saying whether the update is a `major`, `minor` or `patch` change:
 
@@ -60,6 +61,14 @@ Traps are forwarded with their notification OID and variable bindings, a burst a
 Traps travel over UDP without acknowledgement, so one can be lost: every poll still reads each interface's status, which corrects anything a lost trap missed.
 
 Port 162 needs privileges. Docker lets containers listen on it, so publish it with `-p 162:162/udp` (traps keep their source address through Docker's port publishing). Running from source as a regular user, give the binary `CAP_NET_BIND_SERVICE` (`AmbientCapabilities=CAP_NET_BIND_SERVICE` in a systemd unit), or set `traps.port` above 1023 and send the traps there. When the port cannot be opened, the poller logs an error and keeps polling without traps. Set `traps.enabled: false` to turn them off.
+
+### Autodiscovery
+
+Scans are set up on the dashboard, each with the poller that runs it, its subnets, addresses to leave out, the site for the devices it adds, filters and how often it runs. When one is due, the poller lists its addresses: every address in its subnets except the network and broadcast addresses of subnets larger than a /31, without the excluded ones, at most 65,536 in all. It asks each address for its system group (sysDescr, sysObjectID, sysName and so on) on the scan's SNMP port with every one of the organization's shared credentials at once, without retries, waiting `scans.timeout` for an answer: most addresses answer none of them, and agents silently drop requests with a credential they do not know, so trying the credentials one after another would cost a timeout each. Up to `scans.concurrency` addresses are probed at a time, separately from polling, so a scan never holds up a poll cycle. No ICMP is sent, since plenty of network equipment filters it and only devices that answer SNMP are added.
+
+When an address answers, the poller reads the device's IPv4 addresses (ipAddrTable) and which of them are on loopback interfaces (ifType), within the vendor's [request limits](#request-limits). A router answers on every address it has in the scanned subnets, so two addresses that answered are taken to be the same device when each is in the other's address table, and the device is reported once: polled on an address on a loopback interface when it answered on one, as those stay put when links are renumbered, otherwise on the lowest address it answered on. Addresses several devices list, such as a VRRP gateway, are passed over while the device answered on another. Loopback (127.0.0.0/8) and link-local addresses are left out of the list, as they repeat from device to device. The dashboard then decides which devices to add.
+
+A scan whose results cannot be submitted waits 15 minutes before it runs again. Set `scans.enabled: false` to keep the poller from scanning at all.
 
 ### Request limits
 
@@ -139,6 +148,9 @@ Settings are read from `config.yml` in the working directory, if it exists. Envi
 | `config_backup.timeout` | | `30s` | Timeout for connecting to a device over SSH or Telnet, and for each wait for it to respond |
 | `traps.enabled` | | `true` | Listen for SNMP traps from devices |
 | `traps.port` | | `162` | UDP port to listen for traps on |
+| `scans.enabled` | | `true` | Run the subnet scans set up on the dashboard's **Autodiscovery** page |
+| `scans.concurrency` | | `64` | Maximum number of addresses a scan probes at the same time |
+| `scans.timeout` | | `2s` | How long a scan waits for each address to answer |
 
 Logs are written to stdout as JSON.
 

@@ -65,6 +65,7 @@ func PollAllDevices(ctx context.Context) time.Duration {
 
 	queued := discoveries.Schedule(list.Devices, startedAt)
 	backupsQueued := configBackups.Schedule(list.Devices, startedAt)
+	scansQueued := scans.Schedule(list.Scans, startedAt)
 
 	var (
 		wg        sync.WaitGroup
@@ -136,6 +137,7 @@ dispatch:
 		"skippedWhileDiscovering", skipped.Load(),
 		"discoveriesQueued", queued,
 		"configBackupsQueued", backupsQueued,
+		"scansQueued", scansQueued,
 		"duration", time.Since(startedAt).Round(time.Millisecond).String(),
 		"interval", interval.String(),
 	)

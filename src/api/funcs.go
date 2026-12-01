@@ -79,6 +79,10 @@ func (c *Client) SubmitTraps(ctx context.Context, traps []Trap) error {
 	return c.request(ctx, http.MethodPost, "/api/poller/traps", submitTrapsBody{Traps: traps}, nil)
 }
 
+func (c *Client) SubmitScanResults(ctx context.Context, results []ScanResult) error {
+	return c.request(ctx, http.MethodPost, "/api/poller/scans", submitScanResultsBody{Results: results}, nil)
+}
+
 // FetchLatestVersion returns the newest poller release the polling server found (MAJOR.MINOR.PATCH)
 func (c *Client) FetchLatestVersion(ctx context.Context) (string, error) {
 	var result latestVersionResponse
