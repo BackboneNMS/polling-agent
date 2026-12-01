@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	Version    = "1.1.0"
+	Version    = "1.3.0"
 	retryDelay = 30 * time.Second
 )
 
@@ -30,7 +30,7 @@ func main() {
 
 	client = api.New(conf.PollingServer.URLs, conf.PollingServer.Token, Version, conf.PollingServer.Timeout)
 
-	logger.Info("Starting poller", "version", Version, "pollingServers", conf.PollingServer.URLs, "concurrency", conf.SNMP.Concurrency, "discoveryConcurrency", conf.SNMP.DiscoveryConcurrency, "configBackupConcurrency", conf.ConfigBackup.Concurrency)
+	logger.Info("Starting poller", "version", Version, "pollingServers", conf.PollingServer.URLs, "concurrency", conf.SNMP.Concurrency, "discoveryConcurrency", conf.SNMP.DiscoveryConcurrency, "configBackupConcurrency", conf.ConfigBackup.Concurrency, "scansEnabled", conf.Scans.Enabled, "scanConcurrency", conf.Scans.Concurrency)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 
@@ -39,6 +39,8 @@ func main() {
 	go RunDiscoveryWorkers(ctx)
 	go RunConfigBackupWorkers(ctx)
 	go RunVersionChecks(ctx)
+	go RunTrapReceiver(ctx)
+	go RunScanWorkers(ctx)
 
 	for {
 		startedAt := time.Now()

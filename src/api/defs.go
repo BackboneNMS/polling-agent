@@ -48,11 +48,14 @@ const (
 	ConfigProtocolTelnet = "TELNET"
 )
 
+// DeviceList is what the poller works on until it fetches the next one: the devices assigned to it, and the subnet
+// scans that are due
 type DeviceList struct {
 	PollerID       string   `json:"pollerID"`
 	OrganizationID string   `json:"organizationID"`
 	PollInterval   int      `json:"pollInterval"`
 	Devices        []Device `json:"devices"`
+	Scans          []Scan   `json:"scans"`
 }
 
 // Device is a device for the poller to poll. Every device gets a status poll each cycle; Discover asks for a full
@@ -61,11 +64,13 @@ type DeviceList struct {
 // the queue so the devices discovered longest ago go first. PingOnly devices are only pinged, never queried over SNMP,
 // and are sent without credentials. Priority marks devices that were down or unknown at their last poll, which the
 // poller polls before the rest of the cycle so outages and recoveries show up sooner. ConfigBackup is only set when
-// the device's configuration is due to be backed up.
+// the device's configuration is due to be backed up. Addresses are the device's other IP addresses from its last
+// discovery, which traps it sends from another interface are matched by.
 type Device struct {
 	ID                   string        `json:"_id"`
 	Name                 string        `json:"name"`
 	Host                 string        `json:"host"`
+	Addresses            []string      `json:"addresses"`
 	PingOnly             bool          `json:"pingOnly"`
 	SNMP                 DeviceSNMP    `json:"snmp"`
 	Discover             bool          `json:"discover"`
@@ -358,12 +363,88 @@ type Storage struct {
 	UsedBytes   int64  `json:"usedBytes"`
 }
 
+// Trap variable types, named after net-snmp's: STRING is an octet string of printable text, and HEX_STRING any other
+// octet string, written as hex octets separated by colons. Numbers are written in decimal.
+const (
+	TrapVariableTypeInteger   = "INTEGER"
+	TrapVariableTypeString    = "STRING"
+	TrapVariableTypeHexString = "HEX_STRING"
+	TrapVariableTypeOID       = "OID"
+	TrapVariableTypeIPAddress = "IP_ADDRESS"
+	TrapVariableTypeCounter32 = "COUNTER32"
+	TrapVariableTypeGauge32   = "GAUGE32"
+	TrapVariableTypeTimeTicks = "TIMETICKS"
+	TrapVariableTypeCounter64 = "COUNTER64"
+)
+
+// Trap is an SNMP notification (a trap or an inform) a device sent to the poller, matched to the device by the address
+// it came from. TrapOID identifies the notification (snmpTrapOID), worked out from the enterprise and trap numbers of
+// SNMPv1 traps as RFC 3584 describes. Variables are the variable bindings that came with it, without sysUpTime and
+// snmpTrapOID.
+type Trap struct {
+	DeviceID   string         `json:"deviceID"`
+	ReceivedAt time.Time      `json:"receivedAt"`
+	TrapOID    string         `json:"trapOID"`
+	Variables  []TrapVariable `json:"variables"`
+}
+
+// TrapVariable is one variable binding of a trap: an object instance, and its value as text
+type TrapVariable struct {
+	OID   string `json:"oid"`
+	Type  string `json:"type"`
+	Value string `json:"value"`
+}
+
+// Scan asks the poller to look for devices in address ranges: every address in Ranges (IPv4 subnets or single
+// addresses) other than those in Exclusions is asked for its system group on Port with each of Credentials, the
+// organization's shared credentials. The devices that answer are reported back in a ScanResult, and the dashboard adds
+// them as devices. RequestedAt is set while someone has asked for the scan from the dashboard, and LastStartedAt
+// orders the queue so the scans that ran longest ago go first.
+type Scan struct {
+	ID            string           `json:"_id"`
+	Ranges        []string         `json:"ranges"`
+	Exclusions    []string         `json:"exclusions"`
+	Port          uint16           `json:"port"`
+	Credentials   []SNMPCredential `json:"credentials"`
+	RequestedAt   *time.Time       `json:"requestedAt"`
+	LastStartedAt *time.Time       `json:"lastStartedAt"`
+}
+
+// ScanResult is the outcome of one scan: the devices that answered out of the AddressCount addresses probed, or Error
+// when the scan could not run at all
+type ScanResult struct {
+	ScanID       string        `json:"scanID"`
+	StartedAt    time.Time     `json:"startedAt"`
+	DurationMS   int64         `json:"durationMS"`
+	AddressCount int           `json:"addressCount"`
+	Devices      []FoundDevice `json:"devices"`
+	Error        *string       `json:"error"`
+}
+
+// FoundDevice is a device that answered a scan. Host is the address to poll it on, picked from the addresses it
+// answered on, and Addresses are all of its IPv4 addresses (ipAddrTable) including Host, which tell whether it is a
+// device the organization already monitors. System is its system group, with the manufacturer and model the poller
+// recognized from it.
+type FoundDevice struct {
+	Host      string   `json:"host"`
+	Addresses []string `json:"addresses"`
+	System    System   `json:"system"`
+}
+
 type submitResultsBody struct {
 	Results []PollResult `json:"results"`
 }
 
 type submitConfigResultsBody struct {
 	Results []ConfigResult `json:"results"`
+}
+
+type submitTrapsBody struct {
+	Traps []Trap `json:"traps"`
+}
+
+type submitScanResultsBody struct {
+	Results []ScanResult `json:"results"`
 }
 
 type latestVersionResponse struct {

@@ -29,6 +29,7 @@ type Agent struct {
 	mu           sync.Mutex
 	requests     []Request
 	maxVariables int
+	community    string
 }
 
 // Requests returns the requests the agent has received, oldest first
@@ -48,6 +49,23 @@ func (a *Agent) SetMaxVariables(max int) {
 	a.maxVariables = max
 }
 
+// SetCommunity makes the agent drop requests with any other community without answering, as real agents do, instead
+// of answering every community. "" goes back to answering every community.
+func (a *Agent) SetCommunity(community string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	a.community = community
+}
+
+// accepts reports whether the agent answers requests with a community
+func (a *Agent) accepts(community string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	return len(a.community) < 1 || community == a.community
+}
+
 // record stores a request and returns the response size limit in force
 func (a *Agent) record(request Request) int {
 	a.mu.Lock()
@@ -59,7 +77,7 @@ func (a *Agent) record(request Request) int {
 }
 
 // StartAgent starts an agent on a random local UDP port that answers Get, GetNext and GetBulk requests from values
-// (keyed by OID without a leading dot) under any community, and stops it when the test ends
+// (keyed by OID without a leading dot) under any community until SetCommunity is called, and stops it when the test ends
 func StartAgent(t testing.TB, values map[string]gosnmp.SnmpPDU) *Agent {
 	t.Helper()
 
@@ -116,7 +134,7 @@ func StartAgent(t testing.TB, values map[string]gosnmp.SnmpPDU) *Agent {
 
 			request, err := decoder.SnmpDecodePacket(buffer[:n])
 
-			if err != nil {
+			if err != nil || !agent.accepts(request.Community) {
 				continue
 			}
 

@@ -11,3 +11,10 @@ snmp:
 config_backup:
   concurrency: 4
   timeout: 30s
+traps:
+  enabled: true
+  port: 162
+scans:
+  enabled: true
+  concurrency: 64
+  timeout: 2s
