@@ -241,6 +241,16 @@ func CollectSNMPData(ctx context.Context, device api.Device, polledAt time.Time,
 		return nil, err
 	}
 
+	// Interfaces are sorted by index, so a device with more than can be reported (a router with thousands of subscriber
+	// sessions, for example) keeps its lowest indexes. Only discoveries log it, so it is not repeated every poll.
+	if len(interfaces) > maxInterfaces {
+		if discover {
+			logger.Warn("Device has more interfaces than can be reported, reporting the lowest interface indexes", "device", device.Name, "host", device.Host, "interfaces", len(interfaces), "reported", maxInterfaces)
+		}
+
+		interfaces = interfaces[:maxInterfaces]
+	}
+
 	data := &snmpData{
 		CredentialID: credential.ID,
 		System:       system,
