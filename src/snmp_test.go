@@ -5,6 +5,7 @@ import (
 	"main/src/api"
 	"main/src/snmp/snmptest"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -86,6 +87,22 @@ func TestCollectSNMPDataForUnknownVendors(t *testing.T) {
 
 	if data.System.Manufacturer != "" || data.System.Model != "" || data.Resources.CPULoadPercent != nil {
 		t.Fatalf("expected only the standard MIBs to be read, got %+v %+v", data.System, data.Resources)
+	}
+}
+
+// TestCollectSNMPDataKeepsToInterfaceLimit checks a device with more interfaces than the polling server accepts
+// reports its lowest interface indexes
+func TestCollectSNMPDataKeepsToInterfaceLimit(t *testing.T) {
+	values := map[string]gosnmp.SnmpPDU{}
+
+	for index := 1; index <= maxInterfaces+10; index++ {
+		values["1.3.6.1.2.1.2.2.1.8."+strconv.Itoa(index)] = snmptest.Integer(1)
+	}
+
+	data := collectFromAgent(t, "1.3.6.1.4.1.99999.1", "Router", values)
+
+	if len(data.Interfaces) != maxInterfaces || data.Interfaces[0].Index != 1 || data.Interfaces[maxInterfaces-1].Index != maxInterfaces {
+		t.Fatalf("expected interfaces 1 to %d, got %d interfaces", maxInterfaces, len(data.Interfaces))
 	}
 }
 

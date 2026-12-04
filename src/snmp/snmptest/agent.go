@@ -112,13 +112,17 @@ func StartAgent(t testing.TB, values map[string]gosnmp.SnmpPDU) *Agent {
 	}
 
 	next := func(oid string) gosnmp.SnmpPDU {
-		for _, candidate := range oids {
-			if snmp.CompareOIDs(candidate, oid) > 0 {
-				return get(candidate)
-			}
+		index, found := slices.BinarySearchFunc(oids, oid, snmp.CompareOIDs)
+
+		if found {
+			index++
 		}
 
-		return gosnmp.SnmpPDU{Name: "." + oid, Type: gosnmp.EndOfMibView}
+		if index >= len(oids) {
+			return gosnmp.SnmpPDU{Name: "." + oid, Type: gosnmp.EndOfMibView}
+		}
+
+		return get(oids[index])
 	}
 
 	go func() {

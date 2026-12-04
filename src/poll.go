@@ -13,6 +13,9 @@ const (
 	submitBatchSize = 50
 	submitWorkers   = 4
 	maxErrorLength  = 2000
+
+	// maxInterfaces is the most interfaces one result reports (the polling server's limit)
+	maxInterfaces = 4096
 )
 
 type counterSample struct {
